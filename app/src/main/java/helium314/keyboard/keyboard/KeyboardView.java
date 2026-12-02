@@ -178,12 +178,25 @@ public class KeyboardView extends View {
     }
 
     private void setGboardKeycapBounds(final Key key) {
-        final int width = GboardKeycapGeometry.width(key.getDrawWidth() + key.getHorizontalGap());
-        final int height = GboardKeycapGeometry.height(key.getHeight() + key.getVerticalGap(),
-                key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR);
+        final boolean spacebar = key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR;
+        final int width = GboardKeycapGeometry.width(key.getDrawWidth() + key.getHorizontalGap(), spacebar);
+        final int height = GboardKeycapGeometry.height(key.getHeight() + key.getVerticalGap(), spacebar);
         final int left = (key.getDrawWidth() - width) / 2;
         final int top = GboardKeycapGeometry.top(key.getHeight(), height);
         mKeycapBounds.set(left, top, left + width, top + height);
+    }
+
+    private static boolean isGboardSymbolToggle(final int code) {
+        return code == KeyCode.SYMBOL_ALPHA || code == KeyCode.SYMBOL;
+    }
+
+    private static boolean isGboardPunctuation(final int code) {
+        return code == ',' || code == '.';
+    }
+
+    private static boolean hasGboardSoftCorners(final int code) {
+        return code == KeyCode.SHIFT || code == KeyCode.DELETE || code == KeyCode.EMOJI
+                || isGboardPunctuation(code);
     }
 
     private void setKeyDirtyBounds(final Key key, final Rect bounds) {
@@ -400,13 +413,18 @@ public class KeyboardView extends View {
         if (keyboard == null || mGboardKeycaps == null || !usesGboardKeycap(key)) {
             return false;
         }
+        final int code = key.getCode();
+        final Drawable functionalFill = code == KeyCode.EMOJI ? mGboardKeycaps[0] : mGboardKeycaps[1];
         final GradientDrawable background = (GradientDrawable) key.selectBackgroundDrawable(
-                mGboardKeycaps[0], mGboardKeycaps[1], mGboardKeycaps[2], mGboardKeycaps[3]);
+                mGboardKeycaps[0], functionalFill, mGboardKeycaps[2], mGboardKeycaps[3]);
         setGboardKeycapBounds(key);
         background.setBounds(mKeycapBounds);
-        background.setCornerRadius(GboardKeycapGeometry.radius(keyboard.mMostCommonKeyWidth,
-                mKeycapBounds.width(), mKeycapBounds.height(),
-                key.hasFunctionalBackground() || key.hasActionKeyBackground()));
+        final boolean pill = isGboardSymbolToggle(code) || key.hasActionKeyBackground();
+        final boolean tightCorners = key.hasFunctionalBackground() && !hasGboardSoftCorners(code);
+        background.setCornerRadius(pill
+                ? GboardKeycapGeometry.pillRadius(mKeycapBounds.width(), mKeycapBounds.height())
+                : GboardKeycapGeometry.radius(keyboard.mMostCommonKeyWidth,
+                        mKeycapBounds.width(), mKeycapBounds.height(), tightCorners));
         background.draw(canvas);
         return true;
     }
@@ -444,6 +462,10 @@ public class KeyboardView extends View {
         final int keyHeight = key.getHeight();
         final float centerX = keyWidth * 0.5f;
         final float centerY = keyHeight * 0.5f;
+        final boolean gboardKeycap = usesGboardKeycap(key);
+        final int code = key.getCode();
+        final boolean gboardPunctuation = gboardKeycap && isGboardPunctuation(code);
+        final boolean gboardSymbolToggle = gboardKeycap && isGboardSymbolToggle(code);
 
         // Draw key label.
         final Keyboard keyboard = getKeyboard();
@@ -454,12 +476,12 @@ public class KeyboardView extends View {
         final String label = key.getLabel();
         if (label != null) {
             paint.setTypeface(KeyboardTypeface.resolve(label, key.selectTypeface(params)));
-            paint.setTextSize(key.selectTextSize(params) * mFontSizeMultiplier);
+            paint.setTextSize(key.selectTextSize(params) * mFontSizeMultiplier * (gboardPunctuation ? 0.76f : 1f));
             final float labelCharHeight = TypefaceUtils.getReferenceCharHeight(paint);
             final float labelCharWidth = TypefaceUtils.getReferenceCharWidth(paint);
 
             // Vertical label text alignment.
-            labelBaseline = centerY + labelCharHeight / 2.0f;
+            labelBaseline = centerY + labelCharHeight / 2.0f + (gboardPunctuation ? keyHeight * 0.11f : 0f);
 
             // Horizontal label text alignment
             if (key.isAlignLabelOffCenter() && mShowsHints) {
@@ -510,7 +532,8 @@ public class KeyboardView extends View {
                 paint.setColor(Color.TRANSPARENT);
                 paint.clearShadowLayer();
             }
-            blendAlpha(paint, params.mAnimAlpha);
+            blendAlpha(paint, gboardPunctuation || gboardSymbolToggle
+                    ? Math.round(params.mAnimAlpha * 0.75f) : params.mAnimAlpha);
             canvas.drawText(label, 0, label.length(), labelX, labelBaseline, paint);
             // Turn off drop shadow and reset x-scale.
             paint.clearShadowLayer();
@@ -601,12 +624,23 @@ public class KeyboardView extends View {
                 ? (int) (keyWidth * mSpacebarIconWidthRatio * mIconScaleFactor)
                 : (int) (Math.min(icon.getIntrinsicWidth(), keyWidth) * mIconScaleFactor);
             int iconHeight = (int) (icon.getIntrinsicHeight() * mIconScaleFactor);
+            if (gboardKeycap) {
+                final float glyphScale = code == KeyCode.EMOJI ? 0.83f
+                        : code == KeyCode.DELETE ? 0.92f : key.hasActionKeyBackground() ? 1.05f : 1f;
+                iconWidth = Math.min(keyWidth, Math.round(iconWidth * glyphScale));
+                iconHeight = Math.min(keyHeight, Math.round(iconHeight * glyphScale));
+            }
             int iconY = key.isAlignIconToBottom()
                 ? keyHeight - iconHeight
                 : (keyHeight - iconHeight) / 2; // Align vertically center.
             int iconX = (keyWidth - iconWidth) / 2; // Align horizontally center.
             setKeyIconColor(key, icon, keyboard);
+            final boolean muted = gboardKeycap && (code == KeyCode.DELETE || (code == KeyCode.SHIFT
+                    && keyboard != null && !keyboard.mId.getElement().isAlphabetShifted()));
+            final int iconAlpha = params.mAnimAlpha;
+            if (muted) icon.setAlpha(Math.round(iconAlpha * 0.75f));
             drawIcon(canvas, icon, iconX, iconY, iconWidth, iconHeight);
+            if (muted) icon.setAlpha(iconAlpha);
         }
     }
 

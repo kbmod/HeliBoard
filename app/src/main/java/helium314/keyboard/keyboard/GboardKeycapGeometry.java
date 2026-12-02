@@ -10,11 +10,16 @@ final class GboardKeycapGeometry {
 
     // Ratios taken from the reference portrait letter row (93 of 107 px; 118 of 141 px).
     static int width(int cellWidth) {
-        return Math.max(1, Math.round(cellWidth * (93f / 107f)));
+        return width(cellWidth, false);
+    }
+
+    static int width(int cellWidth, boolean spacebar) {
+        // The reference spacebar fills more of its cell without moving its touch boundaries.
+        return Math.max(1, Math.round(cellWidth * (spacebar ? 320f / 335f : 93f / 107f)));
     }
 
     static int height(int cellHeight, boolean spacebar) {
-        return Math.max(1, Math.round(cellHeight * (spacebar ? 0.88f : 118f / 141f)));
+        return Math.max(1, Math.round(cellHeight * (spacebar ? 0.85f : 118f / 141f)));
     }
 
     static int top(int originalHeight, int keycapHeight) {
@@ -22,8 +27,12 @@ final class GboardKeycapGeometry {
         return Math.max(0, (originalHeight - keycapHeight) / 2);
     }
 
+    static float pillRadius(int width, int height) {
+        return Math.min(width, height) / 2f;
+    }
+
     static float radius(int letterPitch, int width, int height, boolean modifier) {
         final float target = letterPitch * (modifier ? 12f : 19f) / 107f;
-        return Math.min(target, Math.min(width, height) / 2f);
+        return Math.min(target, pillRadius(width, height));
     }
 }

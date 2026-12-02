@@ -14,9 +14,15 @@ public class GboardKeycapGeometryTest {
     }
 
     @Test
-    public void spacebarFillsMoreOfItsRowAndModifiersHaveTighterCorners() {
-        assertEquals(124, GboardKeycapGeometry.height(141, true));
-        assertEquals(12f, GboardKeycapGeometry.radius(107, 120, 118, true), 0.001f);
+    public void spacebarFillsMoreOfItsCell() {
+        assertEquals(320, GboardKeycapGeometry.width(335, true));
+        assertEquals(96, GboardKeycapGeometry.height(113, true));
+    }
+
+    @Test
+    public void pillRadiusUsesTheSmallerDimension() {
+        assertEquals(48f, GboardKeycapGeometry.pillRadius(112, 96), 0.001f);
+        assertEquals(20f, GboardKeycapGeometry.pillRadius(40, 96), 0.001f);
     }
 
     @Test
@@ -24,6 +30,8 @@ public class GboardKeycapGeometryTest {
         for (int cell = 1; cell <= 200; cell++) {
             final int width = GboardKeycapGeometry.width(cell);
             assertTrue(width >= 1 && width <= cell);
+            final int spaceWidth = GboardKeycapGeometry.width(cell, true);
+            assertTrue(spaceWidth >= width && spaceWidth <= cell);
             for (boolean spacebar : new boolean[] { false, true }) {
                 final int height = GboardKeycapGeometry.height(cell, spacebar);
                 for (int original = 1; original <= cell; original++) {
