@@ -6,6 +6,7 @@
 
 package helium314.keyboard.keyboard;
 
+import static helium314.keyboard.keyboard.KeyboardTheme.STYLE_GBOARD;
 import static helium314.keyboard.keyboard.KeyboardTheme.STYLE_ROUNDED;
 
 import android.content.Context;
@@ -19,6 +20,7 @@ import android.graphics.PorterDuff;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.NinePatchDrawable;
 import android.text.TextUtils;
 import android.util.AttributeSet;
@@ -61,6 +63,9 @@ public class KeyboardView extends View {
     private final Drawable mFunctionalKeyBackground;
     private final Drawable mActionKeyBackground;
     private final Drawable mSpacebarBackground;
+    @Nullable
+    private final GradientDrawable[] mGboardKeycaps;
+    private final Rect mKeycapBounds = new Rect();
     private final float mSpacebarIconWidthRatio;
     private final Rect mKeyBackgroundPadding = new Rect();
     private static final float KET_TEXT_SHADOW_RADIUS_DISABLED = -1.0f;
@@ -106,6 +111,11 @@ public class KeyboardView extends View {
     public KeyboardView(final Context context, final AttributeSet attrs, final int defStyle) {
         super(context, attrs, defStyle);
         mColors = Settings.getValues().mColors;
+        mGboardKeycaps = this instanceof MainKeyboardView && STYLE_GBOARD.equals(mColors.getThemeStyle())
+                && mColors.getHasKeyBorders() ? new GradientDrawable[] {
+                    createKeycap(ColorType.KEY_BACKGROUND), createKeycap(ColorType.FUNCTIONAL_KEY_BACKGROUND),
+                    createKeycap(ColorType.SPACE_BAR_BACKGROUND), createKeycap(ColorType.ACTION_KEY_BACKGROUND)
+                } : null;
 
         final TypedArray keyboardViewAttr = context.obtainStyledAttributes(attrs,
                 R.styleable.KeyboardView, defStyle, R.style.KeyboardView);
@@ -148,6 +158,43 @@ public class KeyboardView extends View {
 
         mPaint.setAntiAlias(true);
         setFitsSystemWindows(true);
+    }
+
+    private GradientDrawable createKeycap(final ColorType color) {
+        final GradientDrawable keycap = new GradientDrawable();
+        keycap.setColor(Color.WHITE);
+        mColors.setColor(keycap, color);
+        return keycap;
+    }
+
+    private boolean usesRoundedBase() {
+        return STYLE_ROUNDED.equals(mColors.getThemeStyle()) || STYLE_GBOARD.equals(mColors.getThemeStyle());
+    }
+
+    private boolean usesGboardKeycap(final Key key) {
+        return mGboardKeycaps != null && mKeyboard != null && mKeyboard.mId.getElement().isAlphabet()
+                && key.getBackgroundType() != Key.BACKGROUND_TYPE_EMPTY
+                && !key.isSpacer() && key.getDrawWidth() > 0 && key.getHeight() > 0;
+    }
+
+    private void setGboardKeycapBounds(final Key key) {
+        final int width = GboardKeycapGeometry.width(key.getDrawWidth() + key.getHorizontalGap());
+        final int height = GboardKeycapGeometry.height(key.getHeight() + key.getVerticalGap(),
+                key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR);
+        final int left = (key.getDrawWidth() - width) / 2;
+        final int top = GboardKeycapGeometry.top(key.getHeight(), height);
+        mKeycapBounds.set(left, top, left + width, top + height);
+    }
+
+    private void setKeyDirtyBounds(final Key key, final Rect bounds) {
+        final int x = key.getX() + getPaddingLeft();
+        final int y = key.getY() + getPaddingTop();
+        bounds.set(x, y, x + key.getWidth(), y + key.getHeight());
+        if (usesGboardKeycap(key)) {
+            setGboardKeycapBounds(key);
+            mKeycapBounds.offset(key.getDrawX() + getPaddingLeft(), y);
+            bounds.union(mKeycapBounds);
+        }
     }
 
     @Nullable
@@ -310,9 +357,7 @@ public class KeyboardView extends View {
                 }
                 if (background != null) {
                     // Need to redraw key's background on {@link #mOffscreenBuffer}.
-                    final int x = key.getX() + getPaddingLeft();
-                    final int y = key.getY() + getPaddingTop();
-                    mClipRect.set(x, y, x + key.getWidth(), y + key.getHeight());
+                    setKeyDirtyBounds(key, mClipRect);
                     canvas.save();
                     canvas.clipRect(mClipRect);
                     canvas.drawColor(Color.BLACK, PorterDuff.Mode.CLEAR);
@@ -339,13 +384,31 @@ public class KeyboardView extends View {
         params.mAnimAlpha = Constants.Color.ALPHA_OPAQUE;
 
         if (!key.isSpacer()) {
-            final Drawable background = key.selectBackgroundDrawable(
-                    mKeyBackground, mFunctionalKeyBackground, mSpacebarBackground, mActionKeyBackground);
-            onDrawKeyBackground(key, canvas, background);
+            if (!drawGboardKeycap(key, canvas)) {
+                final Drawable background = key.selectBackgroundDrawable(
+                        mKeyBackground, mFunctionalKeyBackground, mSpacebarBackground, mActionKeyBackground);
+                onDrawKeyBackground(key, canvas, background);
+            }
         }
         onDrawKeyTopVisuals(key, canvas, paint, params);
 
         canvas.translate(-keyDrawX, -keyDrawY);
+    }
+
+    private boolean drawGboardKeycap(final Key key, final Canvas canvas) {
+        final Keyboard keyboard = mKeyboard;
+        if (keyboard == null || mGboardKeycaps == null || !usesGboardKeycap(key)) {
+            return false;
+        }
+        final GradientDrawable background = (GradientDrawable) key.selectBackgroundDrawable(
+                mGboardKeycaps[0], mGboardKeycaps[1], mGboardKeycaps[2], mGboardKeycaps[3]);
+        setGboardKeycapBounds(key);
+        background.setBounds(mKeycapBounds);
+        background.setCornerRadius(GboardKeycapGeometry.radius(keyboard.mMostCommonKeyWidth,
+                mKeycapBounds.width(), mKeycapBounds.height(),
+                key.hasFunctionalBackground() || key.hasActionKeyBackground()));
+        background.draw(canvas);
+        return true;
     }
 
     // Draw key background.
@@ -465,7 +528,7 @@ public class KeyboardView extends View {
             blendAlpha(paint, params.mAnimAlpha);
             final float labelCharHeight = TypefaceUtils.getReferenceCharHeight(paint);
             final float labelCharWidth = TypefaceUtils.getReferenceCharWidth(paint);
-            final boolean isFunctionalKeyAndRoundedStyle = mColors.getThemeStyle().equals(STYLE_ROUNDED) && key.hasFunctionalBackground();
+            final boolean isFunctionalKeyAndRoundedStyle = usesRoundedBase() && key.hasFunctionalBackground();
             final float hintX, hintBaseline;
             if (key.hasHintLabel()) {
                 // The hint label is placed just right of the key label. Used mainly on
@@ -504,7 +567,7 @@ public class KeyboardView extends View {
             canvas.drawText(hintLabel, 0, hintLabel.length(), hintX, hintBaseline + adjustmentY, paint);
         } else if (hintIcon != null) {
             int iconSize = (int) (key.selectHintTextSize(params) * mHintFontSizeMultiplier);
-            boolean isFunctionalKeyAndRoundedStyle = mColors.getThemeStyle().equals(STYLE_ROUNDED) && (key.hasFunctionalBackground() || key.hasActionKeyBackground());
+            boolean isFunctionalKeyAndRoundedStyle = usesRoundedBase() && (key.hasFunctionalBackground() || key.hasActionKeyBackground());
             float hintX, hintBaseline;
             if (key.hasHintLabel()) {
                 // The hint icon is placed just right of the key label. Used mainly on "phone number" layout.
@@ -562,7 +625,7 @@ public class KeyboardView extends View {
         paint.setTextSize(params.mHintLetterSize);
         paint.setColor(params.mHintLabelColor);
         paint.setTextAlign(Align.CENTER);
-        if (mColors.getThemeStyle().equals(STYLE_ROUNDED)) {
+        if (usesRoundedBase()) {
             if (key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR)
                 hintX = keyWidth + hintBaseline + labelCharWidth * 0.1f;
             else
@@ -620,9 +683,8 @@ public class KeyboardView extends View {
             return;
         }
         mInvalidatedKeys.add(key);
-        final int x = key.getX() + getPaddingLeft();
-        final int y = key.getY() + getPaddingTop();
-        invalidate(x, y, x + key.getWidth(), y + key.getHeight());
+        setKeyDirtyBounds(key, mClipRect);
+        invalidate(mClipRect);
     }
 
     @Override
