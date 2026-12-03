@@ -22,6 +22,16 @@ final class GboardKeycapGeometry {
         return Math.max(1, Math.round(cellHeight * (spacebar ? 0.85f : 118f / 141f)));
     }
 
+    // Portrait reference: 198 px caps on 208 px columns; target 109 px caps
+    // on the 137 px rows in the test build. Keep the existing layout and touch geometry.
+    static int numericWidth(int cellWidth) {
+        return Math.max(1, Math.round(cellWidth * (198f / 208f)));
+    }
+
+    static int numericHeight(int cellHeight) {
+        return Math.max(1, Math.round(cellHeight * (109f / 137f)));
+    }
+
     static int top(int originalHeight, int keycapHeight) {
         // The layout's vertical gap is below the key drawing origin. Stay inside its row.
         return Math.max(0, (originalHeight - keycapHeight) / 2);

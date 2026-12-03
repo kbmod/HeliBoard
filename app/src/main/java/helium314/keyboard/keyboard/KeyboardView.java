@@ -172,15 +172,26 @@ public class KeyboardView extends View {
     }
 
     private boolean usesGboardKeycap(final Key key) {
-        return mGboardKeycaps != null && mKeyboard != null && mKeyboard.mId.getElement().isAlphabet()
+        return mGboardKeycaps != null && mKeyboard != null
+                && (mKeyboard.mId.getElement().isAlphabet() || usesGboardNumericKeycap())
                 && key.getBackgroundType() != Key.BACKGROUND_TYPE_EMPTY
                 && !key.isSpacer() && key.getDrawWidth() > 0 && key.getHeight() > 0;
     }
 
+    private boolean usesGboardNumericKeycap() {
+        // NUMBER is used by numeric form fields; NUMPAD is the separate manually opened layout.
+        return mKeyboard != null && mKeyboard.mId.getElement() == KeyboardElement.NUMBER;
+    }
+
     private void setGboardKeycapBounds(final Key key) {
         final boolean spacebar = key.getBackgroundType() == Key.BACKGROUND_TYPE_SPACEBAR;
-        final int width = GboardKeycapGeometry.width(key.getDrawWidth() + key.getHorizontalGap(), spacebar);
-        final int height = GboardKeycapGeometry.height(key.getHeight() + key.getVerticalGap(), spacebar);
+        final int cellWidth = key.getDrawWidth() + key.getHorizontalGap();
+        final int cellHeight = key.getHeight() + key.getVerticalGap();
+        final boolean numeric = usesGboardNumericKeycap();
+        final int width = numeric ? GboardKeycapGeometry.numericWidth(cellWidth)
+                : GboardKeycapGeometry.width(cellWidth, spacebar);
+        final int height = numeric ? GboardKeycapGeometry.numericHeight(cellHeight)
+                : GboardKeycapGeometry.height(cellHeight, spacebar);
         final int left = (key.getDrawWidth() - width) / 2;
         final int top = GboardKeycapGeometry.top(key.getHeight(), height);
         mKeycapBounds.set(left, top, left + width, top + height);
@@ -419,7 +430,8 @@ public class KeyboardView extends View {
                 mGboardKeycaps[0], functionalFill, mGboardKeycaps[2], mGboardKeycaps[3]);
         setGboardKeycapBounds(key);
         background.setBounds(mKeycapBounds);
-        final boolean pill = isGboardSymbolToggle(code) || key.hasActionKeyBackground();
+        final boolean pill = usesGboardNumericKeycap() || isGboardSymbolToggle(code)
+                || key.hasActionKeyBackground();
         final boolean tightCorners = key.hasFunctionalBackground() && !hasGboardSoftCorners(code);
         background.setCornerRadius(pill
                 ? GboardKeycapGeometry.pillRadius(mKeycapBounds.width(), mKeycapBounds.height())
@@ -462,7 +474,7 @@ public class KeyboardView extends View {
         final int keyHeight = key.getHeight();
         final float centerX = keyWidth * 0.5f;
         final float centerY = keyHeight * 0.5f;
-        final boolean gboardKeycap = usesGboardKeycap(key);
+        final boolean gboardKeycap = usesGboardKeycap(key) && !usesGboardNumericKeycap();
         final int code = key.getCode();
         final boolean gboardPunctuation = gboardKeycap && isGboardPunctuation(code);
         final boolean gboardSymbolToggle = gboardKeycap && isGboardSymbolToggle(code);

@@ -42,4 +42,13 @@ public class GboardKeycapGeometryTest {
         }
         assertEquals(4f, GboardKeycapGeometry.radius(107, 8, 100, false), 0.001f);
     }
+
+    @Test
+    public void numericCapsMatchPortraitReference() {
+        assertEquals(198, GboardKeycapGeometry.numericWidth(208));
+        assertEquals(109, GboardKeycapGeometry.numericHeight(137));
+        assertEquals(54.5f, GboardKeycapGeometry.pillRadius(198, 109), 0.0f);
+        assertEquals(1, GboardKeycapGeometry.numericWidth(0));
+        assertEquals(1, GboardKeycapGeometry.numericHeight(0));
+    }
 }
